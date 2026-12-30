@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { CheckCircle, Calendar, CreditCard, ShoppingBag, ArrowRight } from '@lucide/svelte';
   import { formatPrice } from '$lib/utils/formatters';
   import { cart } from '$lib/stores/cart.svelte';
@@ -8,9 +9,7 @@
 
   let order = $derived(data.order);
 
-  $effect(() => {
-    cart.clearCart();
-  });
+  onMount(() => cart.clearCart());
 </script>
 
 <svelte:head>

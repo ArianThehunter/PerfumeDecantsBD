@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MAX_QUANTITY_PER_ITEM } from '$lib/utils/orders';
   import { Star, ShieldCheck, Truck, RefreshCw, ShoppingBag, Heart, Minus, Plus, ChevronRight } from '@lucide/svelte';
   import { cart } from '$lib/stores/cart.svelte';
   import { formatPrice } from '$lib/utils/formatters';
@@ -30,7 +31,7 @@
   const currentPrice = $derived(currentSize ? currentSize.price : product.price);
 
   function adjustQuantity(delta: number) {
-    quantity = Math.max(1, Math.min(quantity + delta, product.stock_quantity));
+    quantity = Math.max(1, Math.min(quantity + delta, product.stock_quantity, MAX_QUANTITY_PER_ITEM));
   }
 
   function handleAddToCart() {
@@ -296,7 +297,7 @@
           <div class="space-y-4 text-sm text-[var(--text-secondary)] leading-relaxed">
             <h3 class="font-heading text-lg font-bold">Delivery inside Bangladesh</h3>
             <p>We deliver nationwide inside Bangladesh. Orders inside Dhaka are delivered in 1-2 days, outside Dhaka in 2-3 business days.</p>
-            <p><strong>Shipping Rates:</strong> Inside Dhaka ৳80 and outside Dhaka ৳140. Free shipping for orders above ৳5,000.</p>
+            <p><strong>Shipping Rates:</strong> Inside Dhaka City ৳80 and everywhere else ৳140.</p>
           </div>
         {/if}
       </div>

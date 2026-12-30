@@ -1,6 +1,7 @@
-import { fail } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { logger } from '$lib/services/logger';
+import { orderErrorMessage } from '$lib/utils/orders';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
   const supabase = locals.supabase;
@@ -13,7 +14,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     .single();
 
   if (orderErr || !order) {
-    throw fail(404, { message: 'Order not found' });
+    throw error(404, 'Order not found');
   }
 
   // Fetch items in order
@@ -30,7 +31,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
   updateStatus: async ({ request, params, locals }) => {
-    const supabase = locals.supabase;
+    const supabase = locals.supabase as any;
     const formData = await request.formData();
     const status = formData.get('status') as string;
 
@@ -38,17 +39,16 @@ export const actions: Actions = {
       return fail(400, { message: 'Status is required' });
     }
 
-    const { error } = await supabase
-      .from('orders')
-      .update({
-        status,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', params.id);
+    const { error: statusErr } = await supabase.rpc('set_order_status', {
+      p_order_id: params.id,
+      p_status: status
+    });
 
-    if (error) {
-      console.error('Failed to update order status:', error);
-      return fail(500, { message: 'An internal error occurred while updating the status. Please try again.' });
+    if (statusErr) {
+      if (statusErr.code !== 'P0001') console.error('Failed to update order status:', statusErr);
+      return fail(statusErr.code === 'P0001' ? 400 : 500, {
+        message: orderErrorMessage(statusErr, 'Could not update the status. Please try again.')
+      });
     }
 
     // Log status update success

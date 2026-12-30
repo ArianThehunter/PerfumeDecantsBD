@@ -1,5 +1,6 @@
 import { browser } from '$app/environment';
 import type { CartItem } from '$lib/types/database';
+import { MAX_QUANTITY_PER_ITEM } from '$lib/utils/orders';
 
 const CART_STORAGE_KEY = 'perfume-decants-cart';
 
@@ -21,19 +22,28 @@ if (browser) {
   }
 }
 
+function readCart(key: string): CartItem[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
 function initForUser(userId: string | null) {
   if (!browser) return;
-  const key = userId ? `${CART_STORAGE_KEY}-${userId}` : `${CART_STORAGE_KEY}-guest`;
-  currentKey = key;
-  try {
-    const stored = localStorage.getItem(key);
-    if (stored) {
-      items = JSON.parse(stored);
-    } else {
-      items = [];
+  const guestKey = `${CART_STORAGE_KEY}-guest`;
+  currentKey = userId ? `${CART_STORAGE_KEY}-${userId}` : guestKey;
+  items = readCart(currentKey);
+
+  // Signing in, for example from checkout, keeps what was in the guest cart.
+  if (userId) {
+    const guestItems = readCart(guestKey);
+    if (guestItems.length > 0) {
+      guestItems.forEach(addItem);
+      localStorage.removeItem(guestKey);
     }
-  } catch {
-    items = [];
   }
 }
 
@@ -53,17 +63,6 @@ function getSubtotal(): number {
   return items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0);
 }
 
-function getShippingCost(): number {
-  const subtotal = getSubtotal();
-  if (subtotal === 0) return 0;
-  if (subtotal >= 5000) return 0; // Free shipping over 5000 BDT
-  return 120; // Flat rate shipping
-}
-
-function getTotal(): number {
-  return getSubtotal() + getShippingCost();
-}
-
 // Actions
 function addItem(newItem: CartItem) {
   const existingIndex = items.findIndex(
@@ -72,10 +71,10 @@ function addItem(newItem: CartItem) {
 
   if (existingIndex >= 0) {
     const existing = items[existingIndex];
-    const newQty = Math.min(existing.quantity + newItem.quantity, existing.max_stock);
+    const newQty = Math.min(existing.quantity + newItem.quantity, existing.max_stock, MAX_QUANTITY_PER_ITEM);
     items[existingIndex] = { ...existing, quantity: newQty };
   } else {
-    items = [...items, newItem];
+    items = [...items, { ...newItem, quantity: Math.min(newItem.quantity, MAX_QUANTITY_PER_ITEM) }];
   }
   persist();
 }
@@ -94,7 +93,7 @@ function updateQuantity(productId: string, size: string | null, quantity: number
     if (quantity <= 0) {
       removeItem(productId, size);
     } else {
-      const maxQty = Math.min(quantity, items[index].max_stock);
+      const maxQty = Math.min(quantity, items[index].max_stock, MAX_QUANTITY_PER_ITEM);
       items[index] = { ...items[index], quantity: maxQty };
       persist();
     }
@@ -128,8 +127,6 @@ export const cart = {
   get isOpen() { return isOpen; },
   get itemCount() { return getItemCount(); },
   get subtotal() { return getSubtotal(); },
-  get shippingCost() { return getShippingCost(); },
-  get total() { return getTotal(); },
   initForUser,
   addItem,
   removeItem,

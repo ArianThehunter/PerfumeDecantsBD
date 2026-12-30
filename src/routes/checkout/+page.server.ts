@@ -1,13 +1,18 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { logger } from '$lib/services/logger';
+import { orderErrorMessage } from '$lib/utils/orders';
 
 export const load: PageServerLoad = async ({ locals }) => {
   const supabase = locals.supabase as any;
   const user = locals.user;
 
+  // Sent back with the order so a double click or retry cannot place it twice.
+  const checkoutKey = crypto.randomUUID();
+
   if (!user) {
     return {
+      checkoutKey,
       addresses: [],
       profile: null
     };
@@ -28,6 +33,7 @@ export const load: PageServerLoad = async ({ locals }) => {
     .single();
 
   return {
+    checkoutKey,
     addresses: addresses || [],
     profile
   };
@@ -44,28 +50,26 @@ export const actions: Actions = {
     const notesInput = formData.get('notes') as string;
     const transactionId = formData.get('transactionId') as string;
     const cartItemsJson = formData.get('cartItems') as string;
+    const checkoutKey = formData.get('checkoutKey') as string;
 
-    let notes = notesInput || null;
-    if (paymentMethod === 'bank_transfer' && transactionId) {
-      notes = `[bKash/Nagad TxnID: ${transactionId}]` + (notesInput ? ` \nNotes: ${notesInput}` : '');
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(checkoutKey ?? '')) {
+      return fail(400, { message: 'Your checkout has expired. Please refresh the page and try again.' });
     }
 
     // Parse cart items
-    let cartItems = [];
+    let cartItems: any[] = [];
     try {
       cartItems = JSON.parse(cartItemsJson);
     } catch (e) {
       return fail(400, { message: 'Invalid cart details' });
     }
 
-    if (!cartItems || cartItems.length === 0) {
+    if (!Array.isArray(cartItems) || cartItems.length === 0) {
       return fail(400, { message: 'Your shopping cart is empty' });
     }
 
     // Resolve shipping address
     let shippingAddress = {};
-    let finalCity = '';
-    let finalDistrict = '';
 
     if (user && addressId && addressId !== 'new') {
       const { data: addr } = await supabase
@@ -76,8 +80,6 @@ export const actions: Actions = {
         .single();
       
       if (addr) {
-        finalCity = addr.city;
-        finalDistrict = addr.district || '';
         shippingAddress = {
           full_name: addr.full_name,
           phone: addr.phone,
@@ -124,9 +126,6 @@ export const actions: Actions = {
         return fail(400, { message: 'Phone number must start with 01 and contain exactly 11 digits.' });
       }
 
-      finalCity = city;
-      finalDistrict = district;
-
       shippingAddress = {
         full_name: fullName,
         phone: phone,
@@ -139,107 +138,36 @@ export const actions: Actions = {
       };
     }
 
-    // Validate stock and compute authoritative prices from DB
-    let verifiedSubtotal = 0;
-    const verifiedOrderItems: Array<{
-      product_id: string;
-      product_name: string;
-      product_image: string | null;
-      size: string | null;
-      quantity: number;
-      unit_price: number;
-      total_price: number;
-    }> = [];
-
-    for (const item of cartItems) {
-      if (!item.product_id || !item.quantity || item.quantity <= 0) {
-        return fail(400, { message: 'Invalid item in cart' });
-      }
-
-      const { data: prod } = await supabase
-        .from('products')
-        .select('id, name, price, discount_price, sizes, stock_quantity, status')
-        .eq('id', item.product_id)
-        .single();
-
-      if (!prod || prod.status !== 'active') {
-        return fail(400, { message: `Product is unavailable: ${item.product_name || 'Item'}` });
-      }
-
-      if (prod.stock_quantity < item.quantity) {
-        return fail(400, { message: `Insufficient stock for product: ${prod.name}. Available: ${prod.stock_quantity}` });
-      }
-
-      // Compute authoritative price
-      let authoritativeUnitPrice = Number(prod.discount_price ?? prod.price);
-      if (item.size && Array.isArray(prod.sizes) && prod.sizes.length > 0) {
-        const matchingSize = prod.sizes.find((s: any) => s.label === item.size || s.ml?.toString() === item.size);
-        if (matchingSize && typeof matchingSize.price === 'number') {
-          authoritativeUnitPrice = matchingSize.price;
-        }
-      }
-
-      const itemTotal = authoritativeUnitPrice * item.quantity;
-      verifiedSubtotal += itemTotal;
-
-      verifiedOrderItems.push({
-        product_id: prod.id,
-        product_name: prod.name,
-        product_image: item.product_image || null,
-        size: item.size || null,
-        quantity: item.quantity,
-        unit_price: authoritativeUnitPrice,
-        total_price: itemTotal
-      });
-    }
-
-    const shippingCost = (finalDistrict === 'Dhaka' && finalCity.trim().toLowerCase() === 'dhaka') ? 80 : 140;
-    const total = verifiedSubtotal + shippingCost;
-
-    // Insert Order
-    const { data: order, error: orderErr } = await supabase
-      .from('orders')
-      .insert({
-        user_id: user?.id || null,
-        status: 'pending',
-        subtotal: verifiedSubtotal,
-        shipping_cost: shippingCost,
-        total,
-        payment_method: paymentMethod as any,
-        shipping_address: shippingAddress as any,
-        notes: notes || null
+    // Prices, stock, delivery fee and totals are all decided by the database.
+    const { data: placed, error: orderErr } = await supabase
+      .rpc('place_order', {
+        p_checkout_key: checkoutKey,
+        p_items: cartItems.map((item) => ({
+          product_id: item?.product_id,
+          size: item?.size ?? null,
+          quantity: item?.quantity
+        })),
+        p_payment_method: paymentMethod,
+        p_address: shippingAddress,
+        p_payment_reference: transactionId || null,
+        p_notes: notesInput || null
       })
-      .select('id, order_number')
       .single();
 
-    if (orderErr || !order) {
-      console.error('Failed to place order:', orderErr);
-      return fail(500, { message: 'An internal database error occurred. Failed to place order. Please try again.' });
+    if (orderErr || !placed) {
+      const message = orderErrorMessage(orderErr, 'Failed to place order. Please try again.');
+      if (orderErr?.code !== 'P0001') console.error('Failed to place order:', orderErr);
+      return fail(orderErr?.code === 'P0001' ? 400 : 500, { message });
     }
 
-    // Insert Order Items
-    for (const item of verifiedOrderItems) {
-      await supabase.from('order_items').insert({
-        order_id: order.id,
-        product_id: item.product_id,
-        product_name: item.product_name,
-        product_image: item.product_image,
-        size: item.size,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-        total_price: item.total_price
-      });
-    }
-
-    // Log order placement success
     logger.info('Order placed successfully', {
-      orderId: order.id,
-      orderNumber: order.order_number,
-      total: total,
+      orderId: placed.id,
+      orderNumber: placed.order_number,
+      total: placed.total,
       paymentMethod
     }, user?.id || null, user?.email || (shippingAddress as any).email);
 
-    cookies.set('placed_order_id', order.id, {
+    cookies.set('placed_order_key', checkoutKey, {
       path: '/',
       httpOnly: true,
       secure: true,
@@ -247,6 +175,6 @@ export const actions: Actions = {
       maxAge: 60 * 15 // 15 minutes
     });
 
-    throw redirect(303, `/checkout/confirmation?id=${order.id}`);
+    throw redirect(303, `/checkout/confirmation?id=${placed.id}`);
   }
 };

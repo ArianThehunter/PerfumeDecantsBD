@@ -262,6 +262,8 @@ export interface Database {
           shipping_address: Json;
           notes: string | null;
           cancelled_at: string | null;
+          payment_reference: string | null;
+          stock_reserved: boolean;
           created_at: string;
           updated_at: string;
         };

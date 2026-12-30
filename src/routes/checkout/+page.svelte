@@ -10,6 +10,7 @@
   import { toast } from 'svelte-sonner';
   import type { PageData, ActionData } from './$types';
   import { BANGLADESH_DISTRICTS } from '$lib/utils';
+  import { getDeliveryFee } from '$lib/utils/shipping';
 
   let { data, form } = $props<{ data: PageData; form: ActionData }>();
 
@@ -51,10 +52,7 @@
     return found ? found.district : district;
   });
 
-  // Calculate dynamic shipping cost: Dhaka district AND dhaka city -> ৳80, otherwise ৳140
-  let shippingCost = $derived(
-    (activeDistrict === 'Dhaka' && activeCity?.trim().toLowerCase() === 'dhaka') ? 80 : 140
-  );
+  let shippingCost = $derived(getDeliveryFee(activeCity, activeDistrict));
   let grandTotal = $derived(cart.subtotal + shippingCost);
 
   $effect(() => {
@@ -161,6 +159,7 @@
           class="space-y-6"
         >
           <!-- Hidden inputs for form action -->
+          <input type="hidden" name="checkoutKey" value={data.checkoutKey} />
           <input type="hidden" name="cartItems" value={JSON.stringify(cart.items)} />
           <input type="hidden" name="paymentMethod" value={paymentMethod} />
 
@@ -370,12 +369,12 @@
                     id="transactionId"
                     name="transactionId"
                     type="text"
-                    placeholder="e.g. AM12BD34G5 or Your Name"
+                    placeholder="e.g. AM12BD34G5"
                     required={paymentMethod === 'bank_transfer'}
                     bind:value={transactionId}
                     class="bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-800"
                   />
-                  <p class="text-[10px] text-[var(--text-muted)]">This will help us confirm your payment faster.</p>
+                  <p class="text-[10px] text-[var(--text-muted)]">Use the ID from your payment receipt. Each one can be used for one order.</p>
                 </div>
               </div>
             {/if}
