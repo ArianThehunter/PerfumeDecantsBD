@@ -7,9 +7,6 @@
 
   let { children } = $props();
 
-  // Initialize supabase browser client
-  const supabase = createSupabaseClient(fetch);
-
   const accountLinks = [
     { href: '/account', label: 'My Profile', icon: User },
     { href: '/account/orders', label: 'Order History', icon: ShoppingBag },
@@ -17,6 +14,8 @@
   ];
 
   async function handleLogout() {
+    // Browser-only client: creating it during server rendering throws
+    const supabase = createSupabaseClient(fetch);
     const { error } = await supabase.auth.signOut();
     if (error) {
       toast.error('Failed to log out');

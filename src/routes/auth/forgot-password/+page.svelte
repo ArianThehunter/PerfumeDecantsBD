@@ -7,14 +7,13 @@
   let email = $state('');
   let loading = $state(false);
 
-  // Initialize supabase browser client
-  const supabase = createSupabaseClient(fetch);
-
   async function handleReset(e: Event) {
     e.preventDefault();
     if (!email) return;
 
     loading = true;
+    // Browser-only client: creating it during server rendering throws
+    const supabase = createSupabaseClient(fetch);
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`
     });

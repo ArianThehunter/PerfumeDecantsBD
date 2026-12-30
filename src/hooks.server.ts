@@ -48,6 +48,9 @@ export const handle: Handle = async ({ event, resolve }) => {
     return { session, user };
   };
 
+  // Read before getSession(), which can clear an expired auth cookie
+  const hasAuthCookie = event.cookies.getAll().some(({ name }) => /^sb-.+-auth-token/.test(name));
+
   // Get session for all requests
   const { session, user } = await event.locals.safeGetSession();
   event.locals.session = session;
@@ -59,30 +62,15 @@ export const handle: Handle = async ({ event, resolve }) => {
       throw redirect(303, '/auth/login?redirect=/admin');
     }
 
-    // Direct role bypass & sync for admin email
-    if (user.email === 'admin@perfumedecantsbd.com') {
-      const { data: profile } = await event.locals.supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-      
-      if (!profile || profile.role !== 'admin') {
-        await event.locals.supabase
-          .from('profiles')
-          .upsert({ id: user.id, role: 'admin', full_name: 'Administrator' });
-      }
-    } else {
-      // Check admin role
-      const { data: profile } = await event.locals.supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
+    // The database role is the only source of admin access
+    const { data: profile } = await event.locals.supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single();
 
-      if (!profile || profile.role !== 'admin') {
-        throw redirect(303, '/');
-      }
+    if (profile?.role !== 'admin') {
+      throw redirect(303, '/');
     }
   }
 
@@ -102,6 +90,14 @@ export const handle: Handle = async ({ event, resolve }) => {
       return name === 'content-range' || name === 'x-supabase-api-version';
     }
   });
+
+  // Page data includes the signed-in user, so only signed-out responses may be
+  // stored in shared caches. Vary keeps signed-in visitors off the cached copy.
+  if (hasAuthCookie || user) {
+    response.headers.set('Cache-Control', 'private, no-store');
+  } else if (response.headers.get('Cache-Control')?.includes('public')) {
+    response.headers.append('Vary', 'Cookie');
+  }
 
   // Apply enterprise-grade security headers to all HTTP responses
   response.headers.set('X-Content-Type-Options', 'nosniff');
