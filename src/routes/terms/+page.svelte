@@ -58,7 +58,7 @@
           <ul class="list-disc pl-5 space-y-1">
             <li>We deliver nationwide within Bangladesh to all 64 districts.</li>
             <li>Standard delivery: Inside Dhaka 1–2 business days, outside Dhaka 2–4 business days.</li>
-            <li>Shipping rates: Inside Dhaka ৳80, outside Dhaka ৳140. Free shipping for orders above ৳5,000.</li>
+            <li>Shipping rates: Inside Dhaka City ৳80, everywhere else ৳140.</li>
             <li>Delivery timelines may vary during public holidays, weather disruptions, or courier delays.</li>
           </ul>
         </div>

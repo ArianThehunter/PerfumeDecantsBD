@@ -10,27 +10,29 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
     throw error(400, 'Order ID is required');
   }
 
-  const { data: order, error: orderErr } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('id', orderId)
-    .single();
+  // The buyer's browser holds the checkout key for 15 minutes after ordering.
+  // After that, signed-in customers can still open their own order through RLS.
+  const checkoutKey = cookies.get('placed_order_key');
+  let order: any = null;
 
-  if (orderErr || !order) {
-    throw error(404, 'Order not found');
+  if (checkoutKey) {
+    const { data } = await supabase
+      .rpc('get_placed_order', { p_order_id: orderId, p_checkout_key: checkoutKey })
+      .maybeSingle();
+    order = data;
+  }
+  if (!order && user) {
+    const { data } = await supabase
+      .from('orders')
+      .select('id, user_id, order_number, status, total, payment_method, created_at')
+      .eq('id', orderId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    order = data;
   }
 
-  // If order belongs to a user, make sure that user matches
-  if (order.user_id) {
-    if (!user || order.user_id !== user.id) {
-      throw error(403, 'Forbidden');
-    }
-  } else {
-    // If guest checkout, verify using the temporary session cookie
-    const placedOrderId = cookies.get('placed_order_id');
-    if (placedOrderId !== order.id) {
-      throw error(403, 'Forbidden');
-    }
+  if (!order) {
+    throw error(404, 'Order not found');
   }
 
   return {

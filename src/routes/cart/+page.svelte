@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DELIVERY_FEE_DHAKA, DELIVERY_FEE_OUTSIDE } from '$lib/utils/shipping';
   import { cart } from '$lib/stores/cart.svelte';
   import { formatPrice } from '$lib/utils/formatters';
   import { Trash2, Minus, Plus, ShoppingBag, ArrowRight, ArrowLeft } from '@lucide/svelte';
@@ -131,17 +132,9 @@
 
             <div class="space-y-3 text-sm">
               <div class="flex justify-between">
-                <span class="text-gray-500">Subtotal</span>
-                <span class="font-semibold">{formatPrice(cart.subtotal)}</span>
-              </div>
-              <div class="flex justify-between">
                 <span class="text-gray-500">Shipping</span>
                 <span class="font-semibold">
-                  {#if cart.shippingCost === 0}
-                    <span class="text-green-600">Free</span>
-                  {:else}
-                    {formatPrice(cart.shippingCost)}
-                  {/if}
+                  Added at checkout
                 </span>
               </div>
             </div>
@@ -149,17 +142,15 @@
             <Separator />
 
             <div class="flex justify-between">
-              <span class="font-heading font-bold text-base">Grand Total</span>
+              <span class="font-heading font-bold text-base">Subtotal</span>
               <span class="font-heading font-bold text-lg text-burgundy-700 dark:text-gold-400">
-                {formatPrice(cart.total)}
+                {formatPrice(cart.subtotal)}
               </span>
             </div>
 
-            {#if cart.shippingCost > 0}
-              <p class="text-[11px] text-[var(--text-muted)] text-center leading-relaxed">
-                Add {formatPrice(5000 - cart.subtotal)} more to qualify for FREE Shipping.
-              </p>
-            {/if}
+            <p class="text-[11px] text-[var(--text-muted)] text-center leading-relaxed">
+              Delivery: {formatPrice(DELIVERY_FEE_DHAKA)} in Dhaka city, {formatPrice(DELIVERY_FEE_OUTSIDE)} elsewhere.
+            </p>
 
             <a
               href="/checkout"

@@ -4,6 +4,8 @@
   import { formatPrice, formatDate, getStatusColor } from '$lib/utils';
   import { Button } from '$lib/components/ui/button';
   import { toast } from 'svelte-sonner';
+  import { NEXT_ORDER_STATUSES } from '$lib/utils/orders';
+  import type { OrderStatus } from '$lib/types/database';
   import type { PageData, ActionData } from './$types';
 
   let { data, form } = $props<{ data: PageData; form: ActionData }>();
@@ -11,6 +13,7 @@
   let order = $derived(data.order);
   let items = $derived(data.items);
   let addr = $derived(order.shipping_address as any);
+  let nextStatuses = $derived(NEXT_ORDER_STATUSES[order.status as OrderStatus] ?? []);
   
   let loading = $state(false);
 
@@ -53,6 +56,9 @@
         Order Fulfill status
       </div>
 
+      <p class="text-sm">Current status: <span class="font-bold capitalize">{order.status}</span></p>
+
+      {#if nextStatuses.length > 0}
       <form
         method="post"
         action="?/updateStatus"
@@ -67,14 +73,12 @@
       >
         <select
           name="status"
-          value={order.status}
-          class="flex h-10 w-full items-center justify-between rounded-md border border-gray-300 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-burgundy-500/20 dark:focus:ring-gold-500/20"
+          aria-label="Next status"
+          class="capitalize flex h-10 w-full items-center justify-between rounded-md border border-gray-300 dark:border-gray-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-burgundy-500/20 dark:focus:ring-gold-500/20"
         >
-          <option value="pending">Pending</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="processing">Processing</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
+          {#each nextStatuses as status}
+            <option value={status}>{status}</option>
+          {/each}
         </select>
 
         <Button
@@ -85,6 +89,7 @@
           {loading ? 'Updating...' : 'Update Status'}
         </Button>
       </form>
+      {/if}
 
       {#if order.status === 'cancelled'}
         <div class="mt-3 text-xs font-semibold text-red-650 dark:text-red-400 bg-red-50/50 dark:bg-red-950/10 border border-red-200/50 dark:border-red-900/30 rounded-lg p-2.5 text-center">
@@ -172,6 +177,16 @@
       </table>
     </div>
   </div>
+
+  {#if order.payment_reference}
+    <div class="card-premium p-4 space-y-2">
+      <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+        <CreditCard class="h-4 w-4 text-gold-500" />
+        Payment Transaction ID
+      </div>
+      <p class="text-sm font-mono font-semibold">{order.payment_reference}</p>
+    </div>
+  {/if}
 
   <!-- Order Notes -->
   {#if order.notes}

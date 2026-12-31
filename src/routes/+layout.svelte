@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import '../app.css';
   import Navbar from '$lib/components/layout/Navbar.svelte';
   import Footer from '$lib/components/layout/Footer.svelte';
@@ -13,9 +14,11 @@
   // Determine if we're on an admin page (different layout)
   const isAdmin = $derived(page.url.pathname.startsWith('/admin'));
 
-  // Sync user-specific cart key reactively on authentication updates
-  $effect(() => {
-    cart.initForUser(page.data.user?.id || null);
+  // Load the right cart when the user changes. This must run before the pages'
+  // own effects, or checkout sees an empty cart and redirects away.
+  $effect.pre(() => {
+    const userId = page.data.user?.id || null;
+    untrack(() => cart.initForUser(userId));
   });
 </script>
 

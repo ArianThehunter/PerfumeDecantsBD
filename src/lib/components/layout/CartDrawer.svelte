@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DELIVERY_FEE_DHAKA, DELIVERY_FEE_OUTSIDE } from '$lib/utils/shipping';
   import { cart } from '$lib/stores/cart.svelte';
   import { formatPrice } from '$lib/utils/formatters';
   import { X, Minus, Plus, ShoppingBag, Trash2, ArrowRight } from '@lucide/svelte';
@@ -118,33 +119,23 @@
         <div class="border-t border-gray-100 dark:border-gray-800 px-6 py-4">
           <div class="space-y-2">
             <div class="flex justify-between text-sm">
-              <span class="text-gray-500">Subtotal</span>
-              <span class="font-medium">{formatPrice(cart.subtotal)}</span>
-            </div>
-            <div class="flex justify-between text-sm">
               <span class="text-gray-500">Shipping</span>
               <span class="font-medium">
-                {#if cart.shippingCost === 0}
-                  <span class="text-green-600">Free</span>
-                {:else}
-                  {formatPrice(cart.shippingCost)}
-                {/if}
+                Added at checkout
               </span>
             </div>
             <Separator />
             <div class="flex justify-between">
-              <span class="font-heading text-base font-bold">Total</span>
+              <span class="font-heading text-base font-bold">Subtotal</span>
               <span class="font-heading text-lg font-bold text-burgundy-700 dark:text-gold-400">
-                {formatPrice(cart.total)}
+                {formatPrice(cart.subtotal)}
               </span>
             </div>
           </div>
 
-          {#if cart.subtotal > 0 && cart.subtotal < 5000}
-            <p class="mt-2 text-center text-xs text-gray-500">
-              Add {formatPrice(5000 - cart.subtotal)} more for free shipping!
-            </p>
-          {/if}
+          <p class="mt-2 text-center text-xs text-gray-500">
+            Delivery: {formatPrice(DELIVERY_FEE_DHAKA)} in Dhaka city, {formatPrice(DELIVERY_FEE_OUTSIDE)} elsewhere.
+          </p>
 
           <div class="mt-4 grid gap-2">
             <a

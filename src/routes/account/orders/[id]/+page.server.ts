@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { logger } from '$lib/services/logger';
+import { orderErrorMessage } from '$lib/utils/orders';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
   const supabase = locals.supabase as any;
@@ -54,37 +55,14 @@ export const actions: Actions = {
       return fail(401, { message: 'Unauthorized' });
     }
 
-    // Load order to verify ownership and status
-    const { data: order, error: fetchErr } = await supabase
-      .from('orders')
-      .select('status, user_id')
-      .eq('id', params.id)
-      .single();
+    // The database checks ownership and status, and returns the stock.
+    const { error: cancelErr } = await supabase.rpc('cancel_order', { p_order_id: params.id });
 
-    if (fetchErr || !order) {
-      return fail(404, { message: 'Order not found' });
-    }
-
-    if (order.user_id !== user.id) {
-      return fail(403, { message: 'You are not authorized to cancel this order.' });
-    }
-
-    if (order.status !== 'pending' && order.status !== 'confirmed') {
-      return fail(400, { message: 'This order is already being processed and cannot be cancelled.' });
-    }
-
-    // Cancel order in database
-    const { error: updateErr } = await supabase
-      .from('orders')
-      .update({
-        status: 'cancelled',
-        cancelled_at: new Date().toISOString()
-      })
-      .eq('id', params.id);
-
-    if (updateErr) {
-      console.error('Failed to cancel order:', updateErr);
-      return fail(500, { message: 'An internal error occurred. Could not cancel order. Please try again.' });
+    if (cancelErr) {
+      if (cancelErr.code !== 'P0001') console.error('Failed to cancel order:', cancelErr);
+      return fail(cancelErr.code === 'P0001' ? 400 : 500, {
+        message: orderErrorMessage(cancelErr, 'Could not cancel order. Please try again.')
+      });
     }
 
     // Log order cancellation success
