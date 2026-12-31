@@ -10,14 +10,13 @@
   let password = $state('');
   let loading = $state(false);
 
-  // Initialize supabase browser client
-  const supabase = createSupabaseClient(fetch);
-
   async function handleLogin(e: Event) {
     e.preventDefault();
     if (!email || !password) return;
 
     loading = true;
+    // Browser-only client: creating it during server rendering throws
+    const supabase = createSupabaseClient(fetch);
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password

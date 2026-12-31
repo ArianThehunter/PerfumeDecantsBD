@@ -18,8 +18,7 @@ declare global {
 			user: import('@supabase/supabase-js').User | null;
 		}
 		interface PageData {
-			session: Session | null;
-			user: import('@supabase/supabase-js').User | null;
+			user: Pick<import('@supabase/supabase-js').User, 'id' | 'email'> | null;
 		}
 		// interface PageState {}
 		// interface Platform {}

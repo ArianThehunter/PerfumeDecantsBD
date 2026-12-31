@@ -1,7 +1,6 @@
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals }) => {
-  const session = locals.session;
   const user = locals.user;
   const supabase = locals.supabase;
 
@@ -18,8 +17,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
   }
 
   return {
-    session,
-    user,
+    // Serialized into the page HTML: never return the session or its tokens here
+    user: user ? { id: user.id, email: user.email } : null,
     settings
   };
 };
